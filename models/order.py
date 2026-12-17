@@ -11,7 +11,9 @@ class Order(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     created_on: Mapped[date | None] = mapped_column(default=date.today)
     client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), nullable=False)
-    courier_id: Mapped[int | None] = mapped_column(ForeignKey("couriers.id"), nullable=True)
+    courier_id: Mapped[int | None] = mapped_column(
+        ForeignKey("couriers.id"), nullable=True
+    )
     address: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(String(300), nullable=False)
     price: Mapped[float] = mapped_column(Float, nullable=False)
@@ -28,7 +30,12 @@ class Order(Base):
             raise ValueError("Некорректный адрес")
         if not isinstance(description, str) or not description.strip():
             raise ValueError("Некорректное описание")
-        if not isinstance(price, (int, float)) or isinstance(price, bool) or not isfinite(price) or price <= 0:
+        if (
+            not isinstance(price, (int, float))
+            or isinstance(price, bool)
+            or not isfinite(price)
+            or price <= 0
+        ):
             raise ValueError("Некорректная стоимость")
 
         self.client_id = client_id
@@ -54,7 +61,7 @@ class Order(Base):
             "Назначен": ["В пути", "Отменён"],
             "В пути": ["Доставлен"],
             "Доставлен": [],
-            "Отменён": []
+            "Отменён": [],
         }
 
         if new_status not in allowed.get(self.status, []):
@@ -70,5 +77,5 @@ class Order(Base):
             "address": self.address,
             "description": self.description,
             "price": self.price,
-            "status": self.status
+            "status": self.status,
         }

@@ -14,18 +14,16 @@ from algorithms.courier_assignment import assign_best_courier
 
 
 def test_add_client():
-    clients = []
     client = Client("Иван", "12345", "ivan@mail.ru")
-    add_client(clients, client)
-    assert len(clients) == 1
+    add_client(client)
+    assert find_client(client.id).name == client.name
 
 
 def test_duplicate_client():
-    clients = []
-    add_client(clients, Client("Иван", "12345", "ivan@mail.ru"))
+    add_client(Client("Иван", "12345", "ivan@mail.ru"))
 
     with pytest.raises(ValueError):
-        add_client(clients, Client("Анна", "12345", "anna@mail.ru"))
+        add_client(Client("Анна", "12345", "anna@mail.ru"))
 
 
 def test_invalid_client():
@@ -34,16 +32,14 @@ def test_invalid_client():
 
 
 def test_find_client():
-    clients = [Client("Иван", "12345", "ivan@mail.ru")]
-    clients[0].id = 1
-    assert find_client(clients, 1) == clients[0]
+    c = add_client(Client("Тест", "12345", "test@example.org"))
+    assert find_client(c.id).email == c.email
 
 
 def test_delete_client():
-    clients = [Client("Иван", "12345", "ivan@mail.ru")]
-    clients[0].id = 1
-    delete_client(clients, 1)
-    assert len(clients) == 0
+    c = add_client(Client("Тест", "12345", "test@example.org"))
+    delete_client(c.id)
+    assert find_client(c.id) is None
 
 
 def test_calculate_cost():
@@ -88,17 +84,29 @@ def test_no_available_courier():
 
 
 def test_cancel_order():
-    courier = Courier("Алексей", "12345", "Велосипед")
-    courier.id = 1
+    from modules.couriers import add_courier, find_courier
 
-    order = Order(1, "Москва", "Продукты", 200)
-    order.id = 1
-    order.assign_courier(courier)
+    c = add_client(Client("Тест", "12345", "test@example.org"))
+    k = add_courier(Courier("Курьер", "12345", "Авто"))
+    o = add_order(Order(c.id, "Адрес", "Груз", 100))
+    assign_courier(o.id)
+    assert cancel_order(o.id).status == "Отменён"
+    assert find_courier(k.id).is_available
 
-    cancel_order([order], 1, [courier])
 
-    assert order.status == "Отменён"
-    assert courier.is_available is True
+def test_busy_flag_regression():
+    k = Courier("Курьер", "12345", "Авто")
+    k.id = 2
+    o = Order(1, "Адрес", "Груз", 100)
+    o.assign_courier(k)
+    k.is_available = True
+    with pytest.raises(ValueError):
+        assign_best_courier([k], [o])
+
+
+@pytest.mark.parametrize("weight,expected", [(5, 200), (6, 210), (30, 450)])
+def test_limits(weight, expected):
+    assert calculate_delivery_cost(Tariff("Тест", 100, 20), 5, weight) == expected
 
 
 def test_empty_couriers():

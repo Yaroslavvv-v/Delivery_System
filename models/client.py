@@ -45,5 +45,5 @@ class Client(Base):
             "id": self.id,
             "name": self.name,
             "phone": self.phone,
-            "email": self.email
+            "email": self.email,
         }

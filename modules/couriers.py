@@ -29,7 +29,7 @@ def get_all_couriers():
 
 def update_courier(courier_id, name=None, phone=None, transport=None):
     with SessionLocal() as db:
-        courier = db.get(Courier, courier_id)
+        courier = db.get(Courier, courier_id, with_for_update=True)
 
         if courier is None:
             raise ValueError("Курьер не найден")
@@ -58,11 +58,13 @@ def update_courier(courier_id, name=None, phone=None, transport=None):
 
 def set_courier_availability(courier_id, status):
     with SessionLocal() as db:
-        courier = db.get(Courier, courier_id)
+        courier = db.get(Courier, courier_id, with_for_update=True)
 
         if courier is None:
             raise ValueError("Курьер не найден")
 
+        if status and any(o.status in ("Назначен", "В пути") for o in courier.orders):
+            raise ValueError("Есть активный заказ")
         courier.change_availability(status)
         db.commit()
         db.refresh(courier)
@@ -74,9 +76,10 @@ def find_available_couriers():
         query = select(Courier).where(Courier.is_available.is_(True))
         return list(db.scalars(query).all())
 
+
 def delete_courier(courier_id):
     with SessionLocal() as db:
-        courier = db.get(Courier, courier_id)
+        courier = db.get(Courier, courier_id, with_for_update=True)
 
         if courier is None:
             raise ValueError("Курьер не найден")

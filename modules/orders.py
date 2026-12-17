@@ -1,3 +1,4 @@
+from algorithms.courier_assignment import assign_best_courier
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -34,7 +35,7 @@ def get_all_orders():
 
 def assign_courier(order_id):
     with SessionLocal() as db:
-        order = db.get(Order, order_id)
+        order = db.get(Order, order_id, with_for_update=True)
 
         if order is None:
             raise ValueError("Заказ не найден")
@@ -42,11 +43,13 @@ def assign_courier(order_id):
         if order.status != "Новый":
             raise ValueError("Нельзя назначить курьера для этого заказа")
 
-        query = select(Courier).where(Courier.is_available.is_(True))
-        courier = db.scalars(query).first()
-
-        if courier is None:
-            raise ValueError("Нет свободных курьеров")
+        candidates = db.scalars(
+            select(Courier)
+            .where(Courier.is_available.is_(True))
+            .order_by(Courier.id)
+            .with_for_update()
+        ).all()
+        courier = assign_best_courier(list(candidates), list(db.scalars(select(Order))))
 
         order.assign_courier(courier)
 
@@ -58,7 +61,7 @@ def assign_courier(order_id):
 
 def cancel_order(order_id):
     with SessionLocal() as db:
-        order = db.get(Order, order_id)
+        order = db.get(Order, order_id, with_for_update=True)
 
         if order is None:
             raise ValueError("Заказ не найден")
@@ -84,7 +87,7 @@ def cancel_order(order_id):
 
 def start_delivery(order_id):
     with SessionLocal() as db:
-        order = db.get(Order, order_id)
+        order = db.get(Order, order_id, with_for_update=True)
 
         if order is None:
             raise ValueError("Заказ не найден")
@@ -99,7 +102,7 @@ def start_delivery(order_id):
 
 def complete_order(order_id):
     with SessionLocal() as db:
-        order = db.get(Order, order_id)
+        order = db.get(Order, order_id, with_for_update=True)
 
         if order is None:
             raise ValueError("Заказ не найден")

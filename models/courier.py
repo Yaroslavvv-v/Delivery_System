@@ -47,5 +47,5 @@ class Courier(Base):
             "name": self.name,
             "phone": self.phone,
             "transport": self.transport,
-            "is_available": self.is_available
+            "is_available": self.is_available,
         }

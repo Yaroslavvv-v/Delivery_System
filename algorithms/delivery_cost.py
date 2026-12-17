@@ -1,3 +1,6 @@
+from math import isfinite
+
+
 def calculate_delivery_cost(tariff, distance, weight):
     if tariff is None:
         raise ValueError("Тариф не найден")
@@ -8,10 +11,10 @@ def calculate_delivery_cost(tariff, distance, weight):
     if isinstance(weight, bool) or not isinstance(weight, (int, float)):
         raise ValueError("Вес должен быть числом")
 
-    if distance <= 0:
+    if not isfinite(distance) or distance <= 0:
         raise ValueError("Расстояние должно быть положительным")
 
-    if weight <= 0:
+    if not isfinite(weight) or weight <= 0:
         raise ValueError("Вес должен быть положительным")
 
     if weight > 30:
