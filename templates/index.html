@@ -1,65 +1,140 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{pages[page]}} · Маршрут</title><link rel="stylesheet" href="/static/style.css">
-{% macro token(id='') %}<input type=hidden name=token value="{{session.token}}"><input type=hidden name=id value="{{id}}">{% endmacro %}
-{% macro options(key,label,items) %}<select name="{{key}}" aria-label="{{label}}"><option value="">{{label}}</option>{% for v,t in items %}<option value="{{v}}" {{'selected' if a.get(key)==v}}>{{t}}</option>{% endfor %}</select>{% endmacro %}
-{% macro person(p=none) %}
-<form method=post>{{token(p.id if p else '')}}
-<input required name=name placeholder="Имя" maxlength=100 value="{{p.name if p else ''}}">
-<input required name=phone placeholder="Телефон" maxlength=11 pattern="[0-9]+" value="{{p.phone if p else ''}}">
-{% if page=='clients' %}<input type=email name=email required placeholder="Почта" maxlength=100 value="{{p.email if p else ''}}">
-{% else %}<input name=transport required placeholder="Транспорт" maxlength=50 value="{{p.transport if p else ''}}">{% endif %}
-<button name=action value="{{'Сохранить' if p else 'Создать'}}">{{'Сохранить' if p else 'Создать'}}</button>
-{% if p %}<button class=danger name=action value="Удалить" formnovalidate onclick="return confirm('Удалить запись?')">Удалить</button>{% endif %}</form>{% endmacro %}
-<header><nav><strong>↗ Маршрут</strong>{% for k,v in pages.items() %}<a class="{{'active' if page==k}}" href="/{{k}}">{{v}}</a>{% endfor %}</nav></header>
-<main>
-{% for category,msg in get_flashed_messages(with_categories=true) %}<aside class="{{category}}">{{msg}}</aside>{% endfor %}
-<div class=top><h1>{{pages[page]}}</h1>
-{% if page in ['orders','stats'] %}<div class=links>
-{% if page=='orders' %}<a href="/export/all">Все заказы · CSV</a>{% endif %}
-<a class=primary href="/export/{{page}}?{{a|urlencode}}">↓ {{'Отчёт' if page=='stats' else 'Выборка'}} CSV</a></div>{% endif %}</div>
-{% if page in ['clients','couriers','orders','tariffs'] %}
-<details><summary>＋ {{dict(clients='Добавить клиента',couriers='Добавить курьера',orders='Новый заказ',tariffs='Добавить тариф')[page]}}</summary>
-{% if page=='orders' %}
-{% if clients and rates %}
-<form method=post>{{token()}}<select name=client_id required><option value="">Клиент</option>{% for c in clients %}<option value="{{c.id}}">{{c.name}} · {{c.phone}}</option>{% endfor %}</select>
-<input name=address required maxlength=200 placeholder="Адрес"><input name=description required maxlength=300 placeholder="Описание">
-<select name=rate>{% for r in rates %}<option value="{{r.id}}">{{r.name}} · {{r.base_price}} + {{r.price_per_km}} ₽/км</option>{% endfor %}</select>
-<input name=distance required placeholder="Расстояние, км"><input name=weight required placeholder="Вес, до 30 кг"><button name=action value="Создать">Создать</button></form>
-{% else %}Сначала добавьте клиента и тариф.{% endif %}
-{% elif page=='tariffs' %}<form method=post>{{token()}}<input name=name required placeholder="Название"><input name=base required placeholder="Базовая цена, ₽"><input name=km required placeholder="Цена за км, ₽"><button name=action value="Создать">Создать</button></form>
-{% else %}{{person()}}{% endif %}</details>{% endif %}
-{% if page!='tariffs' %}
-<form class=panel>
-{% if page in ['orders','clients','couriers'] %}<input name=q placeholder="{{'№, адрес, груз, имя, телефон' if page=='orders' else 'Поиск'}}" value="{{a.get('q','')}}">{% endif %}
-{% if page=='couriers' %}{{options('available','Доступность',[('True','Свободен'),('False','Недоступен')])}}{% endif %}
-{% if page=='orders' %}
-<select name=status><option value="">Все статусы</option>{% for s in statuses %}<option {{'selected' if a.status==s}}>{{s}}</option>{% endfor %}</select>
-{% for key,label,people in [('client_id','Все клиенты',clients),('courier_id','Все курьеры',couriers)] %}
-<select name="{{key}}"><option value="">{{label}}</option>{% for p in people %}<option value="{{p.id}}" {{'selected' if a.get(key)==p.id|string}}>{{p.name}} · {{p.id}}</option>{% endfor %}</select>{% endfor %}
-{{options('sort','По дате',[('price','По цене'),('id','По номеру')])}}
-{{options('direction','По убыванию',[('asc','По возрастанию')])}}
-{% endif %}
-{% if page in ['stats','orders'] %}<label>С <input type=date name=start value="{{a.start}}"></label><label>по <input type=date name=end value="{{a.end}}"></label>{% endif %}
-{% if page=='events' %}
-{% for key,label,values in [('entity','Все объекты',['Заказ','Клиент','Курьер','Тариф']),('result','Все результаты',['Успешно','Ошибка']),('action','Все действия',['Создание','Изменение','Удаление','Назначить','Создать','Сохранить','Удалить','В путь','Завершить','Отменить','Доступность'])] %}
-<select name="{{key}}"><option value="">{{label}}</option>{% for s in values %}<option {{'selected' if a.get(key)==s}}>{{s}}</option>{% endfor %}</select>{% endfor %}{% endif %}
-<button>Применить</button><a href="/{{page}}">Сбросить</a></form>
-{% if page!='stats' %}<p>Найдено записей · <b>{{rows|length}}</b></p>{% endif %}{% endif %}
-{% if page=='stats' %}
-<p>По дате создания заказа · Выручка учитывает только доставленные заказы</p>
-<div class=cards>{% for k,v in metrics.items() %}<section>{{k}}<strong>{{v}}</strong></section>{% endfor %}</div>
-<div class=charts>{% for title,items in groups.items() %}<section><h2>{{title}}</h2>
-{% for label,n in items.items() %}<div class=bar><span>{{label}}</span><div><i style="width:{{100*n/(items.values()|max)}}%"></i></div><b>{{n}}</b></div>{% else %}Нет данных за период{% endfor %}</section>{% endfor %}</div>
-{% else %}
-<div class=scroll><table>
-{% if page=='orders' %}
-<tr><th>Заказ<th>Клиент<th>Доставка<th>Курьер<th>Цена, ₽<th>Статус<th>Действия</tr>
-{% for o in rows %}<tr><td><b>№ {{o.id}}</b><small>{{o.created_on or 'Без даты'}}</small><td>{{o.client.name}}<td>{{o.address}}<small>{{o.description}}</small><td>{{o.courier.name if o.courier else '—'}}<td>{{'%.2f'|format(o.price)}}<td><span class="tag s{{statuses.index(o.status)}}">{{o.status}}</span><td>
-<form method=post>{{token(o.id)}}{% for op in {'Новый':['Назначить','Отменить'],'Назначен':['В путь','Отменить'],'В пути':['Завершить']}.get(o.status,[]) %}<button class="{{'danger' if op=='Отменить'}}" name=action value="{{op}}" onclick="return confirm('{{op}} заказ №{{o.id}}?')">{{op}}</button>{% else %}—{% endfor %}</form></tr>{% endfor %}
-{% elif page=='events' %}<tr><th>Время<th>Действие<th>Объект<th>Результат<th>Было<th>Стало</tr>
-{% for e in rows %}<tr><td>{{e.moment.strftime('%d.%m.%Y %H:%M:%S')}}<td>{{e.action}}<td>{{e.entity}} №{{e.target or '—'}}<td>{{e.result}}<td>{{e.before or '—'}}<td>{{e.after or '—'}}</tr>{% endfor %}
-{% elif page=='tariffs' %}<tr><th>Название<th>Базовая цена, ₽<th>Цена за км, ₽</tr>{% for r in rates %}<tr><td>{{r.name}}<td>{{r.base_price}}<td>{{r.price_per_km}}</tr>{% endfor %}
-{% else %}<tr><th>№<th>Имя, телефон, {{'почта' if page=='clients' else 'транспорт'}}{% if page=='couriers' %}<th>Доступность{% endif %}</tr>
-{% for p in rows %}<tr><td>{{p.id}}<td>{{person(p)}}{% if page=='couriers' %}<td><form method=post>{{token(p.id)}}<input type=hidden name=available value="{{0 if p.is_available else 1}}"><button name=action value="Доступность">{{'Свободен · отключить' if p.is_available else 'Недоступен · включить'}}</button></form>{% endif %}</tr>{% endfor %}{% endif %}
-{% if not rows and not rates or page!='tariffs' and not rows %}<tr><td colspan=7>Записей нет. Измените условия или добавьте данные.</tr>{% endif %}
-</table></div>{% endif %}</main></html>
+<!DOCTYPE html>
+<html lang="ru">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ pages[page] }} · Маршрут</title>
+    <link rel="stylesheet" href="/static/style.css">
+    {% macro token(id='') %}
+        <input type="hidden" name="token" value="{{ session.token }}"><input type="hidden" name="id" value="{{ id }}">
+    {% endmacro %}
+    {% macro options(key,label,items) %}<select name="{{ key }}" aria-label="{{ label }}"><option value="">{{ label }}</option>{% for v,t in items %}<option value="{{ v }}" {{ 'selected' if a.get(key)==v}}>{{ t }}</option>{% endfor %}</select>{% endmacro %}
+    {% macro person(p=none) %}
+        <form method="post">
+            {{ token(p.id if p else '') }}
+            <input required
+                   name="name"
+                   placeholder="Имя"
+                   maxlength="100"
+                   value="{{ p.name if p else '' }}">
+            <input required
+                   name="phone"
+                   placeholder="Телефон"
+                   maxlength="11"
+                   pattern="[0-9]+"
+                   value="{{ p.phone if p else '' }}">
+            {% if page=="clients" %}
+                <input type="email"
+                       name="email"
+                       required
+                       placeholder="Почта"
+                       maxlength="100"
+                       value="{{ p.email if p else '' }}">
+            {% else %}
+                <input name="transport"
+                       required
+                       placeholder="Транспорт"
+                       maxlength="50"
+                       value="{{ p.transport if p else '' }}">
+            {% endif %}
+            <button name="action"
+                    value="{{'Сохранить' if p else 'Создать'}}">{{'Сохранить' if p else 'Создать'}}</button>
+            {% if p %}<button class="danger"
+                              name="action"
+                              value="Удалить"
+                              formnovalidate
+                              onclick="return confirm('Удалить запись?')">Удалить</button>{% endif %}</form>{% endmacro %}
+        <header><nav><strong>Маршрут</strong>{% for k,v in pages.items() %}<a class="{{'active' if page==k}}"
+                                                                              href="/{{ k }}">{{ v }}</a>{% endfor %}</nav></header>
+        <main>
+            {% for category,msg in get_flashed_messages(with_categories=true) %}<aside class="{{ category }}">{{ msg }}</aside>{% endfor %}
+            <div class="top">
+                <h1>{{ pages[page] }}</h1>
+                {% if page in ["orders","stats"] %}
+                    <div class="links">
+                        {% if page=="orders" %}<a href="/export/all">Все заказы · CSV</a>{% endif %}
+                        <a class="primary"
+                           href="/export/{{ page }}?{{ a|urlencode }}">{{'Отчёт' if page=='stats' else 'Выборка'}} CSV</a></div>{% endif %}</div>
+                {% if page in ["clients","couriers","orders","tariffs"] %}
+                    <details>
+                        <summary>+ {{ dict(clients='Добавить клиента',couriers='Добавить курьера',orders='Новый заказ',tariffs='Добавить тариф')[page] }}</summary>
+                        {% if page=="orders" %}
+                            {% if clients and rates %}
+                                <form method="post">{{ token() }}<select name="client_id" required><option value="">Клиент</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name }} · {{ c.phone }}</option>{% endfor %}</select>
+                                    <input name="address"
+                                           required
+                                           maxlength="200"
+                                           placeholder="Адрес"><input name="description"
+                                                                      required
+                                                                      maxlength="300"
+                                                                      placeholder="Описание">
+                                    <select name="rate">{% for r in rates %}<option value="{{ r.id }}">{{ r.name }} · {{ r.base_price }} + {{ r.price_per_km }} ₽/км</option>{% endfor %}</select>
+                                    <input name="distance" required placeholder="Расстояние, км"><input name="weight" required placeholder="Вес, до 30 кг"><button name="action" value="Создать">Создать</button>
+                                </form>
+                        {% else %}Сначала добавьте клиента и тариф.{% endif %}
+                        {% elif page=="tariffs" %}<form method="post">{{ token() }}<input name="name" required placeholder="Название"><input name="base" required placeholder="Базовая цена, ₽"><input name="km" required placeholder="Цена за км, ₽"><button name="action" value="Создать">Создать</button></form>
+                        {% else %}{{ person() }}{% endif %}</details>{% endif %}
+                {% if page!="tariffs" %}
+                    <form class="panel">
+                        {% if page in ["orders","clients","couriers"] %}
+                            <input name="q"
+                                   placeholder="{{'№, адрес, груз, имя, телефон' if page=='orders' else 'Поиск'}}"
+                                   value="{{ a.get('q', '') }}">
+                        {% endif %}
+                        {% if page=="couriers" %}{{ options('available', 'Доступность', [('True', 'Свободен'), ('False', 'Недоступен')]) }}{% endif %}
+                        {% if page=="orders" %}
+                            <select name="status"><option value="">Все статусы</option>{% for s in statuses %}<option {{'selected' if a.status==s}}>{{ s }}</option>{% endfor %}</select>
+                            {% for key,label,people in [('client_id','Все клиенты',clients),('courier_id','Все курьеры',couriers)] %}
+                                <select name="{{ key }}"><option value="">{{ label }}</option>{% for p in people %}<option value="{{ p.id }}" {{ 'selected' if a.get(key)==p.id|string}}>{{ p.name }} · {{ p.id }}</option>{% endfor %}</select>{% endfor %}
+                            {{ options('sort', 'По дате', [('price', 'По цене'), ('id', 'По номеру')]) }}
+                            {{ options('direction', 'По убыванию', [('asc', 'По возрастанию')]) }}
+                        {% endif %}
+                        {% if page in ["stats","orders"] %}<label>С <input type="date" name="start" value="{{ a.start }}"></label><label>по <input type="date" name="end" value="{{ a.end }}"></label>{% endif %}
+                        {% if page=="events" %}
+                            {% for key,label,values in [('entity','Все объекты',['Заказ','Клиент','Курьер','Тариф']),('result','Все результаты',['Успешно','Ошибка']),('action','Все действия',['Создание','Изменение','Удаление','Назначить','Создать','Сохранить','Удалить','В путь','Завершить','Отменить','Доступность'])] %}
+                                <select name="{{ key }}"><option value="">{{ label }}</option>{% for s in values %}<option {{ 'selected' if a.get(key)==s}}>{{ s }}</option>{% endfor %}</select>{% endfor %}{% endif %}
+                        <button>Применить</button><a href="/{{ page }}">Сбросить</a>
+                    </form>
+                    {% if page!="stats" %}<p>Найдено записей · <b>{{ rows|length }}</b></p>{% endif %}{% endif %}
+                {% if page=="stats" %}
+                    <p>По дате создания заказа · Выручка учитывает только доставленные заказы</p>
+                    <div class="cards">{% for k,v in metrics.items() %}<section>{{ k }}<strong>{{ v }}</strong></section>{% endfor %}</div>
+                    <div class="charts">{% for title,items in groups.items() %}<section><h2>{{ title }}</h2>
+                        {% for label,n in items.items() %}<div class="bar"><span>{{ label }}</span><div><i style="width:{{ 100*n/(items.values()|max) }}%"></i></div><b>{{ n }}</b></div>{% else %}Нет данных за период{% endfor %}</section>{% endfor %}</div>
+            {% else %}
+                <div class="scroll">
+                    <table>
+                        {% if page=="orders" %}
+                            <tr>
+                                <th>
+                                    Заказ
+                                    <th>
+                                        Клиент
+                                        <th>
+                                            Доставка
+                                            <th>
+                                                Курьер
+                                                <th>
+                                                    Цена, ₽
+                                                    <th>
+                                                        Статус
+                                                        <th>
+                                                            Действия
+                                                        </tr>
+                                                        {% for o in rows %}<tr><td><b>№ {{ o.id }}</b><small>{{ o.created_on or 'Без даты' }}</small><td>{{ o.client.name }}<td>{{ o.address }}<small>{{ o.description }}</small><td>{{ o.courier.name if o.courier else '—' }}<td>{{ '%.2f'|format(o.price) }}<td><span class="tag s{{ statuses.index(o.status) }}">{{ o.status }}</span><td>
+                                                            <form method="post">{{ token(o.id) }}{% for op in {'Новый':['Назначить','Отменить'],'Назначен':['В путь','Отменить'],'В пути':['Завершить']}.get(o.status,[]) %}<button class="{{'danger' if op=='Отменить'}}"
+                                                                                                                                                                                                                                    name="action"
+                                                                                                                                                                                                                                    value="{{ op }}"
+                                                                                                                                                                                                                                    onclick="return confirm('{{ op }} заказ №{{ o.id }}?')">{{ op }}</button>{% else %}—{% endfor %}</form></tr>{% endfor %}
+                        {% elif page=="events" %}<tr><th>Время<th>Действие<th>Объект<th>Результат<th>Было<th>Стало</tr>
+                                {% for e in rows %}<tr><td>{{ e.moment.strftime("%d.%m.%Y %H:%M:%S") }}<td>{{ e.action }}<td>{{ e.entity }} №{{ e.target or '—' }}<td>{{ e.result }}<td>{{ e.before or '—' }}<td>{{ e.after or '—' }}</tr>{% endfor %}
+                        {% elif page=="tariffs" %}<tr><th>Название<th>Базовая цена, ₽<th>Цена за км, ₽</tr>{% for r in rates %}<tr><td>{{ r.name }}<td>{{ r.base_price }}<td>{{ r.price_per_km }}</tr>{% endfor %}
+                        {% else %}<tr><th>№<th>Имя, телефон, {{'почта' if page=='clients' else 'транспорт'}}{% if page=="couriers" %}<th>Доступность{% endif %}</tr>
+                                {% for p in rows %}<tr><td>{{ p.id }}<td>{{ person(p) }}{% if page=="couriers" %}<td><form method="post">{{ token(p.id) }}<input type="hidden"
+                                                                                                                                                                 name="available"
+                                                                                                                                                                 value="{{ 0 if p.is_available else 1 }}"><button name="action" value="Доступность">{{'Свободен · отключить' if p.is_available else 'Недоступен · включить'}}</button></form>{% endif %}</tr>{% endfor %}{% endif %}
+                            {% if not (rates if page=="tariffs" else rows) %}<tr><td colspan="7">Записей нет. Измените условия или добавьте данные.</tr>{% endif %}
+                            </table>
+                            </div>
+                        {% endif %}
+                        </main>
+                        </html>
