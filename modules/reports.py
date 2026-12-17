@@ -37,7 +37,7 @@ def orders(args):
                 raise ValueError("Проверьте номер")
             query = query.where(getattr(Order, key) == int(args[key]))
     field = {"date": Order.created_on, "price": Order.price, "id": Order.id}.get(
-        args.get("sort", "date")
+        args.get("sort") or "date"
     )
     if field is None:
         raise ValueError("Выберите поле сортировки")

@@ -27,7 +27,7 @@ def get_all_clients():
         return list(db.scalars(select(Client)).all())
 
 
-def update_client(client_id, name=None, phone=None):
+def update_client(client_id, name=None, phone=None, email=None):
     with SessionLocal() as db:
         client = db.get(Client, client_id)
 
@@ -39,6 +39,8 @@ def update_client(client_id, name=None, phone=None):
 
         if phone is not None:
             client.update_phone(phone)
+        if email is not None:
+            client.email = Client(client.name, client.phone, email).email
 
         try:
             db.commit()
@@ -46,7 +48,7 @@ def update_client(client_id, name=None, phone=None):
             return client
         except IntegrityError:
             db.rollback()
-            raise ValueError("Телефон уже используется")
+            raise ValueError("Телефон или почта уже используются")
 
 
 def delete_client(client_id):
