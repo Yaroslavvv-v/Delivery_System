@@ -1,64 +1,139 @@
-def add_order(orders, order):
-    if order.price <= 0:
-        raise ValueError("Стоимость должна быть положительной")
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
-    orders.append(order)
-    return order
+from database.connection import SessionLocal
+from models.order import Order
+from models.courier import Courier
+from models.client import Client
 
 
-def find_order(orders, order_id):
-    for order in orders:
-        if order.id == order_id:
+def add_order(order):
+    with SessionLocal() as db:
+        if db.get(Client, order.client_id) is None:
+            raise ValueError("Клиент не найден")
+
+        try:
+            db.add(order)
+            db.commit()
+            db.refresh(order)
             return order
-    return None
+        except IntegrityError:
+            db.rollback()
+            raise ValueError("Не удалось сохранить заказ")
 
 
-def cancel_order(orders, order_id, couriers):
-    order = find_order(orders, order_id)
+def find_order(order_id):
+    with SessionLocal() as db:
+        return db.get(Order, order_id)
 
-    if order is None:
-        raise ValueError("Заказ не найден")
 
-    if order.status in ["Доставлен", "Отменён"]:
-        raise ValueError("Нельзя отменить этот заказ")
+def get_all_orders():
+    with SessionLocal() as db:
+        return list(db.scalars(select(Order)).all())
 
-    if order.courier_id is not None:
-        for courier in couriers:
-            if courier.id == order.courier_id:
+
+def assign_courier(order_id):
+    with SessionLocal() as db:
+        order = db.get(Order, order_id)
+
+        if order is None:
+            raise ValueError("Заказ не найден")
+
+        if order.status != "Новый":
+            raise ValueError("Нельзя назначить курьера для этого заказа")
+
+        query = select(Courier).where(Courier.is_available.is_(True))
+        courier = db.scalars(query).first()
+
+        if courier is None:
+            raise ValueError("Нет свободных курьеров")
+
+        order.assign_courier(courier)
+
+        db.commit()
+        db.refresh(order)
+
+        return courier
+
+
+def cancel_order(order_id):
+    with SessionLocal() as db:
+        order = db.get(Order, order_id)
+
+        if order is None:
+            raise ValueError("Заказ не найден")
+
+        if order.status in ["Доставлен", "Отменён"]:
+            raise ValueError("Нельзя отменить этот заказ")
+
+        if order.courier_id is not None:
+            courier = db.get(Courier, order.courier_id)
+
+            if courier is not None:
                 courier.change_availability(True)
-                break
 
-    order.change_status("Отменён")
-    order.courier_id = None
+            order.courier_id = None
 
-    return order
+        order.change_status("Отменён")
 
+        db.commit()
+        db.refresh(order)
 
-def assign_courier(orders, order_id, couriers):
-    order = find_order(orders, order_id)
-
-    if order is None:
-        raise ValueError("Заказ не найден")
-
-    for courier in couriers:
-        if courier.is_available:
-            order.assign_courier(courier)
-            return courier
-
-    raise ValueError("Нет свободных курьеров")
+        return order
 
 
-def complete_order(orders, order_id, couriers):
-    order = find_order(orders, order_id)
+def start_delivery(order_id):
+    with SessionLocal() as db:
+        order = db.get(Order, order_id)
 
-    if order is None:
-        raise ValueError("Заказ не найден")
+        if order is None:
+            raise ValueError("Заказ не найден")
 
-    order.change_status("Доставлен")
+        order.change_status("В пути")
 
-    for courier in couriers:
-        if courier.id == order.courier_id:
-            courier.change_availability(True)
-            break
+        db.commit()
+        db.refresh(order)
 
-    return order
+        return order
+
+
+def complete_order(order_id):
+    with SessionLocal() as db:
+        order = db.get(Order, order_id)
+
+        if order is None:
+            raise ValueError("Заказ не найден")
+
+        order.change_status("Доставлен")
+
+        if order.courier_id is not None:
+            courier = db.get(Courier, order.courier_id)
+
+            if courier is not None:
+                courier.change_availability(True)
+
+        db.commit()
+        db.refresh(order)
+
+        return order
+
+
+def filter_orders_by_status(status):
+    if status not in Order.statuses:
+        raise ValueError("Некорректный статус заказа")
+
+    with SessionLocal() as db:
+        query = select(Order).where(Order.status == status)
+        return list(db.scalars(query).all())
+
+
+def search_orders(text):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Некорректный поисковый запрос")
+
+    with SessionLocal() as db:
+        query = select(Order).where(
+            Order.address.ilike(f"%{text.strip()}%")
+            | Order.description.ilike(f"%{text.strip()}%")
+        )
+        return list(db.scalars(query).all())

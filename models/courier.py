@@ -1,5 +1,5 @@
 from sqlalchemy import String, Integer, Boolean
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from models.base import Base
 
@@ -12,6 +12,7 @@ class Courier(Base):
     phone: Mapped[str] = mapped_column(String(11), unique=True, nullable=False)
     transport: Mapped[str] = mapped_column(String(50), nullable=False)
     is_available: Mapped[bool] = mapped_column(Boolean, default=True)
+    orders: Mapped[list["Order"]] = relationship(back_populates="courier")
 
     def __init__(self, name, phone, transport):
         if not isinstance(name, str) or not name.strip():

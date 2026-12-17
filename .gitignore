@@ -6,3 +6,10 @@ __pycache__/
 .idea/
 .env
 *.log
+.env.*
+!.env.example
+*.db
+*.sqlite*
+*.pem
+*.key
+*.csv

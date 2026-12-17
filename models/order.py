@@ -1,5 +1,7 @@
+from datetime import date
+from math import isfinite
 from sqlalchemy import Integer, String, Float, ForeignKey
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from models.base import Base
 
 
@@ -7,12 +9,15 @@ class Order(Base):
     __tablename__ = "orders"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    client_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    courier_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_on: Mapped[date | None] = mapped_column(default=date.today)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), nullable=False)
+    courier_id: Mapped[int | None] = mapped_column(ForeignKey("couriers.id"), nullable=True)
     address: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(String(300), nullable=False)
     price: Mapped[float] = mapped_column(Float, nullable=False)
     status: Mapped[str] = mapped_column(String(30), default="Новый")
+    client: Mapped["Client"] = relationship(back_populates="orders")
+    courier: Mapped["Courier | None"] = relationship(back_populates="orders")
 
     statuses = ["Новый", "Назначен", "В пути", "Доставлен", "Отменён"]
 
@@ -23,7 +28,7 @@ class Order(Base):
             raise ValueError("Некорректный адрес")
         if not isinstance(description, str) or not description.strip():
             raise ValueError("Некорректное описание")
-        if not isinstance(price, (int, float)) or isinstance(price, bool) or price <= 0:
+        if not isinstance(price, (int, float)) or isinstance(price, bool) or not isfinite(price) or price <= 0:
             raise ValueError("Некорректная стоимость")
 
         self.client_id = client_id

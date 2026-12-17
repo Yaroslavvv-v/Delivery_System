@@ -1,59 +1,89 @@
-def add_courier(couriers, courier):
-    for item in couriers:
-        if item.phone == courier.phone:
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from database.connection import SessionLocal
+from models.courier import Courier
+
+
+def add_courier(courier):
+    with SessionLocal() as db:
+        try:
+            db.add(courier)
+            db.commit()
+            db.refresh(courier)
+            return courier
+        except IntegrityError:
+            db.rollback()
             raise ValueError("Такой телефон уже зарегистрирован")
 
-    couriers.append(courier)
-    return courier
+
+def find_courier(courier_id):
+    with SessionLocal() as db:
+        return db.get(Courier, courier_id)
 
 
-def find_courier(couriers, courier_id):
-    for courier in couriers:
-        if courier.id == courier_id:
+def get_all_couriers():
+    with SessionLocal() as db:
+        return list(db.scalars(select(Courier)).all())
+
+
+def update_courier(courier_id, name=None, phone=None, transport=None):
+    with SessionLocal() as db:
+        courier = db.get(Courier, courier_id)
+
+        if courier is None:
+            raise ValueError("Курьер не найден")
+
+        if name is not None:
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("Некорректное имя")
+            courier.name = name.strip()
+
+        if phone is not None:
+            if not isinstance(phone, str) or not phone.strip():
+                raise ValueError("Некорректный телефон")
+            courier.phone = phone.strip()
+
+        if transport is not None:
+            courier.change_transport(transport)
+
+        try:
+            db.commit()
+            db.refresh(courier)
             return courier
-
-    return None
-
-
-def update_courier(couriers, courier_id, name=None, phone=None, transport=None):
-    courier = find_courier(couriers, courier_id)
-
-    if courier is None:
-        raise ValueError("Курьер не найден")
-
-    if name is not None:
-        if not isinstance(name, str) or not name.strip():
-            raise ValueError("Некорректное имя")
-        courier.name = name.strip()
-
-    if phone is not None:
-        for item in couriers:
-            if item.id != courier_id and item.phone == phone:
-                raise ValueError("Телефон уже используется")
-
-        if not isinstance(phone, str) or not phone.strip():
-            raise ValueError("Некорректный телефон")
-
-        courier.phone = phone.strip()
-
-    if transport is not None:
-        courier.change_transport(transport)
-
-    return courier
+        except IntegrityError:
+            db.rollback()
+            raise ValueError("Телефон уже используется")
 
 
-def set_courier_availability(couriers, courier_id, status):
-    courier = find_courier(couriers, courier_id)
+def set_courier_availability(courier_id, status):
+    with SessionLocal() as db:
+        courier = db.get(Courier, courier_id)
 
-    if courier is None:
-        raise ValueError("Курьер не найден")
+        if courier is None:
+            raise ValueError("Курьер не найден")
 
-    courier.change_availability(status)
-    return courier
+        courier.change_availability(status)
+        db.commit()
+        db.refresh(courier)
+        return courier
 
 
-def find_available_couriers(couriers):
-    return [
-        courier for courier in couriers
-        if courier.is_available
-    ]
+def find_available_couriers():
+    with SessionLocal() as db:
+        query = select(Courier).where(Courier.is_available.is_(True))
+        return list(db.scalars(query).all())
+
+def delete_courier(courier_id):
+    with SessionLocal() as db:
+        courier = db.get(Courier, courier_id)
+
+        if courier is None:
+            raise ValueError("Курьер не найден")
+
+        if courier.orders:
+            raise ValueError("Нельзя удалить курьера, у которого есть заказы")
+
+        db.delete(courier)
+        db.commit()
+        return True
